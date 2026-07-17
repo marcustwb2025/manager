@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Invoice Viewer</title>
+    <style>
+        /* ----- Reset & Base Styles ----- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f7fb;
+            padding: 20px;
+            color: #1a2332;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* ----- Header ----- */
+        .header {
+            background: linear-gradient(135deg, #1a2332 0%, #2c3e6b 100%);
+            color: #fff;
+            padding: 20px 28px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+        }
+
+        .header .badge {
+            font-size: 13px;
+            opacity: 0.8;
+            background: rgba(255, 255, 255, 0.12);
+            padding: 6px 14px;
+            border-radius: 20px;
+        }
+
+        /* ----- Loading & Empty States ----- */
+        #loading {
+            text-align: center;
+            padding: 60px 20px;
+            font-size: 16px;
+            color: #6b7a8f;
+        }
+
+        .spinner {
+            border: 3px solid #e8ecf1;
+            border-top-color: #2c3e6b;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        #empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6b7a8f;
+        }
+
+        #empty-state .icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        /* ----- Invoice List ----- */
+        .invoice-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .invoice-card {
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            overflow: hidden;
+            transition: box-shadow 0.2s, transform 0.15s;
+            border: 1px solid #e8ecf1;
+        }
+
+        .invoice-card:hover {
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+            transform: translateY(-1px);
+        }
+
+        /* ----- Invoice Header (clickable) ----- */
+        .invoice-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            padding: 16px 20px;
+            cursor: pointer;
+            gap: 10px 20px;
+            background: #fafbfc;
+            border-bottom: 1px solid #eef1f5;
+            transition: background 0.15s;
+            user-select: none;
+        }
+
+        .invoice-header:hover {
+            background: #f0f3f8;
+        }
+
+        .invoice-header .ref {
+            font-weight: 600;
+            font-size: 16px;
+            color: #1a2332;
+            min-width: 90px;
+        }
+
+        .invoice-header .customer {
+            flex: 1;
+            font-weight: 500;
+            color: #2c3e6b;
+        }
+
+        .invoice-header .date {
+            color: #6b7a8f;
+            font-size: 14px;
+        }
+
+        .invoice-header .total {
+            font-weight: 700;
+            font-size: 17px;
+            color: #1a2332;
+            background: #eef3fa;
+            padding: 4px 16px;
+            border-radius: 20px;
+        }
+
+        .invoice-header .toggle-icon {
+            color: #8a9bb0;
+            font-size: 18px;
+            transition: transform 0.25s ease;
+            width: 24px;
+            text-align: center;
+        }
+
+        .invoice-header .toggle-icon.open {
+            transform: rotate(180deg);
+        }
+
+        /* ----- Invoice Body (items) ----- */
+        .invoice-body {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.35s ease;
+            background: #fff;
+        }
+
+        .invoice-body.open {
+            max-height: 3000px;
+        }
+
+        .invoice-body-inner {
+            padding: 16px 20px 20px;
+        }
+
+        /* ----- Items Table ----- */
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        .items-table th {
+            text-align: left;
+            padding: 10px 12px;
+            background: #f5f7fb;
+            font-weight: 600;
+            color: #3a4a5e;
+            border-bottom: 2px solid #e0e5ec;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .items-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #eef1f5;
+            color: #1e2a3a;
+            vertical-align: top;
+        }
+
+        .items-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .items-table .item-desc {
+            max-width: 250px;
+            word-break: break-word;
+        }
+
+        .items-table .item-qty {
+            text-align: center;
+            font-weight: 500;
+        }
+
+        .items-table .item-price,
+        .items-table .item-amount {
+            text-align: right;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .items-table .item-amount {
+            color: #1a2332;
+        }
+
+        .items-table .item-account {
+            font-size: 12px;
+            color: #6b7a8f;
+            max-width: 120px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .no-items {
+            padding: 24px;
+            text-align: center;
+            color: #8a9bb0;
+            font-size: 14px;
+        }
+
+        /* ----- Invoice Footer (summary) ----- */
+        .invoice-footer {
+            display: flex;
+            justify-content: flex-end;
+            padding: 14px 20px 0;
+            border-top: 1px solid #eef1f5;
+            margin-top: 10px;
+            font-size: 14px;
+            gap: 28px;
+            flex-wrap: wrap;
+        }
+
+        .invoice-footer .footer-label {
+            color: #6b7a8f;
+        }
+
+        .invoice-footer .footer-value {
+            font-weight: 600;
+            color: #1a2332;
+        }
+
+        /* ----- Responsive ----- */
+        @media (max-width: 600px) {
+            .header {
+                flex-direction: column;
+                text-align: center;
+                padding: 16px;
+            }
+
+            .invoice-header {
+                flex-wrap: wrap;
+                gap: 6px 12px;
+                padding: 14px 16px;
+            }
+
+            .invoice-header .ref {
+                min-width: 70px;
+                font-size: 14px;
+            }
+
+            .invoice-header .total {
+                font-size: 15px;
+                padding: 2px 12px;
+            }
+
+            .items-table {
+                font-size: 13px;
+            }
+
+            .items-table th,
+            .items-table td {
+                padding: 8px 8px;
+            }
+
+            .items-table .item-desc {
+                max-width: 100px;
+            }
+
+            .items-table .item-account {
+                display: none;
+            }
+
+            .invoice-footer {
+                flex-direction: column;
+                gap: 6px;
+                align-items: flex-end;
+            }
+
+            .invoice-body-inner {
+                padding: 12px 12px 16px;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .invoice-header .customer {
+                font-size: 13px;
+            }
+            .invoice-header .date {
+                font-size: 12px;
+            }
+            .items-table .item-qty,
+            .items-table .item-price,
+            .items-table .item-amount {
+                font-size: 12px;
+            }
+        }
+
+        /* ----- Scrollable container for many items ----- */
+        .table-wrapper {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>📄 Sales Invoices</h1>
+            <span class="badge" id="invoice-count">Loading...</span>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading">
+            <div class="spinner"></div>
+            <p>Fetching sales invoices...</p>
+        </div>
+
+        <!-- Empty State (hidden by default) -->
+        <div id="empty-state" style="display:none;">
+            <div class="icon">📭</div>
+            <p><strong>No sales invoices found</strong></p>
+            <p style="font-size:14px; margin-top:6px;">Create your first sales invoice to see it here.</p>
+        </div>
+
+        <!-- Invoice List -->
+        <div id="invoice-list" class="invoice-grid" style="display:none;"></div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            // --------------------------------------------------------------
+            // 1. Helper: Format currency
+            // --------------------------------------------------------------
+            function formatCurrency(value, currencyCode) {
+                if (value === undefined || value === null) return '—';
+                const num = typeof value === 'object' ? value.value : value;
+                const currency = typeof value === 'object' && value.currency ? value.currency : (currencyCode || 'USD');
+                try {
+                    return new Intl.NumberFormat('en-US', {
+                        style: 'currency',
+                        currency: currency,
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
+                    }).format(num);
+                } catch (_) {
+                    return `${currency} ${Number(num).toFixed(2)}`;
+                }
+            }
+
+            // --------------------------------------------------------------
+            // 2. Helper: Format date
+            // --------------------------------------------------------------
+            function formatDate(dateStr) {
+                if (!dateStr) return '—';
+                try {
+                    const d = new Date(dateStr);
+                    if (isNaN(d.getTime())) return dateStr;
+                    return d.toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric'
+                    });
+                } catch (_) {
+                    return dateStr;
+                }
+            }
+
+            // --------------------------------------------------------------
+            // 3. Helper: Get API endpoint from context
+            // --------------------------------------------------------------
+            function getApiBase() {
+                // In Manager.io extensions, the parent window provides the API base.
+                // The extension runs in an iframe with access to parent context.
+                // If parent.location is available, use it; fallback to current origin.
+                try {
+                    if (window.parent && window.parent.location) {
+                        const origin = window.parent.location.origin;
+                        if (origin && origin !== 'null') {
+                            return origin;
+                        }
+                    }
+                } catch (_) { /* cross-origin might block, fall through */ }
+
+                // Fallback: use current location's origin
+                return window.location.origin;
+            }
+
+            // --------------------------------------------------------------
+            // 4. Fetch sales invoices
+            // --------------------------------------------------------------
+            async function fetchSalesInvoices() {
+                const apiBase = getApiBase();
+
+                // Try fetching from the sales-invoices endpoint
+                // Common Manager.io API endpoints:
+                // - /api2/sales-invoices?pageSize=100&sortByDesc=true&sortBy=IssueDate
+                // - /api2/sales-invoice-lines?...
+                // Using the sales-invoices endpoint as recommended by the forum [citation:5][citation:10]
+
+                const url = `${apiBase}/api2/sales-invoices?pageSize=200&sortByDesc=true&sortBy=IssueDate`;
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Cache-Control': 'no-cache'
+                        }
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+
+                    const data = await response.json();
+                    return data;
+
+                } catch (err) {
+                    console.error('Error fetching sales invoices:', err);
+
+                    // If the primary endpoint fails, try the alternative: sales-invoice-lines endpoint
+                    // as discussed in the forum [citation:6]
+                    try {
+                        const altUrl = `${apiBase}/api2/sales-invoice-lines?pageSize=200&sortByDesc=true&sortBy=IssueDate`;
+                        const altResponse = await fetch(altUrl, {
+                            method: 'GET',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Cache-Control': 'no-cache'
+                            }
+                        });
+
+                        if (!altResponse.ok) {
+                            throw new Error(`Alt HTTP ${altResponse.status}`);
+                        }
+
+                        const altData = await altResponse.json();
+                        return altData;
+
+                    } catch (altErr) {
+                        console.error('Alternative endpoint also failed:', altErr);
+                        throw new Error('Unable to fetch invoices from either endpoint.');
+                    }
+                }
+            }
+
+            // --------------------------------------------------------------
+            // 5. Fetch invoice details (including line items) for a specific invoice
+            // --------------------------------------------------------------
+            async function fetchInvoiceDetails(invoiceKey) {
+                if (!invoiceKey) return null;
+
+                const apiBase = getApiBase();
+                const url = `${apiBase}/api2/sales-invoice-form/${invoiceKey}`;
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Cache-Control': 'no-cache'
+                        }
+                    });
+
+                    if (!response.ok) {
+                        console.warn(`Failed to fetch details for invoice ${invoiceKey}: ${response.status}`);
+                        return null;
+                    }
+
+                    return await response.json();
+
+                } catch (err) {
+                    console.warn(`Error fetching invoice ${invoiceKey}:`, err);
+                    return null;
+                }
+            }
+
+            // --------------------------------------------------------------
+            // 6. Render invoices to the DOM
+            // --------------------------------------------------------------
+            function renderInvoices(invoices) {
+                const listEl = document.getElementById('invoice-list');
+                const loadingEl = document.getElementById('loading');
+                const emptyEl = document.getElementById('empty-state');
+                const countEl = document.getElementById('invoice-count');
+
+                // Hide loading, show list/empty
+                loadingEl.style.display = 'none';
+
+                // Determine the invoice array from the response structure
+                // The API returns { salesInvoices: [...] } or array directly
+                let invoiceArray = [];
+                if (Array.isArray(invoices)) {
+                    invoiceArray = invoices;
+                } else if (invoices && Array.isArray(invoices.salesInvoices)) {
+                    invoiceArray = invoices.salesInvoices;
+                } else if (invoices && Array.isArray(invoices.salesInvoiceLines)) {
+                    // If we got the lines endpoint, the structure is different
+                    // We'll adapt: group by reference/transaction
+                    invoiceArray = invoices.salesInvoiceLines || [];
+                } else if (invoices && invoices.data && Array.isArray(invoices.data)) {
+                    invoiceArray = invoices.data;
+                } else if (invoices && invoices.results && Array.isArray(invoices.results)) {
+                    invoiceArray = invoices.results;
+                }
+
+                if (!invoiceArray || invoiceArray.length === 0) {
+                    listEl.style.display = 'none';
+                    emptyEl.style.display = 'block';
+                    countEl.textContent = '0 invoices';
+                    return;
+                }
+
+                listEl.style.display = 'flex';
+                emptyEl.style.display = 'none';
+                countEl.textContent = `${invoiceArray.length} invoice${invoiceArray.length > 1 ? 's' : ''}`;
+
+                // Build HTML
+                let html = '';
+
+                for (const inv of invoiceArray) {
+                    // Extract fields — adapt to different possible response shapes
+                    const ref = inv.reference || inv.Reference || inv.invoiceNumber || inv.number || '—';
+                    const customer = inv.customer || inv.Customer || inv.customerName || '—';
+                    const issueDate = inv.issueDate || inv.IssueDate || inv.date || inv.createdAt || '';
+                    const total = inv.total || inv.Total || inv.amount || inv.Amount || inv.grandTotal || 0;
+                    const currency = inv.currency || inv.Currency || 'USD';
+                    const key = inv.key || inv.Key || inv.id || inv._id || inv.uid || null;
+
+                    // Check if the invoice has lines directly embedded
+                    let hasLines = false;
+                    let lines = [];
+
+                    if (inv.lines && Array.isArray(inv.lines) && inv.lines.length > 0) {
+                        lines = inv.lines;
+                        hasLines = true;
+                    } else if (inv.Lines && Array.isArray(inv.Lines) && inv.Lines.length > 0) {
+                        lines = inv.Lines;
+                        hasLines = true;
+                    } else if (inv.items && Array.isArray(inv.items) && inv.items.length > 0) {
+                        lines = inv.items;
+                        hasLines = true;
+                    } else if (inv.InvoiceLines && Array.isArray(inv.InvoiceLines) && inv.InvoiceLines.length > 0) {
+                        lines = inv.InvoiceLines;
+                        hasLines = true;
+                    }
+
+                    // For the display, we'll fetch details on demand if no lines are present
+                    // but we still render the card now with a "loading items" state.
+
+                    const totalDisplay = typeof total === 'object' ?
+                        formatCurrency(total) :
+                        formatCurrency({ value: total, currency: currency });
+
+                    const dateDisplay = formatDate(issueDate);
+
+                    html += `
+                        <div class="invoice-card" data-key="${key || ''}">
+                            <div class="invoice-header" onclick="toggleInvoice(this)">
+                                <span class="ref">${ref}</span>
+                                <span class="customer">${customer}</span>
+                                <span class="date">${dateDisplay}</span>
+                                <span class="total">${totalDisplay}</span>
+                                <span class="toggle-icon">▼</span>
+                            </div>
+                            <div class="invoice-body" data-key="${key || ''}">
+                                <div class="invoice-body-inner">
+                                    <div class="table-wrapper">
+                                        <table class="items-table">
+                                            <thead>
+                                                <tr>
+                                                    <th style="width:36px;">#</th>
+                                                    <th>Description</th>
+                                                    <th style="width:70px;text-align:center;">Qty</th>
+                                                    <th style="width:100px;text-align:right;">Unit Price</th>
+                                                    <th style="width:110px;text-align:right;">Amount</th>
+                                                    <th style="width:100px;">Account</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="items-body-${key || 'unknown'}">
+                                                ${hasLines ? renderLineItems(lines) : '<tr><td colspan="6" class="no-items">Loading items...</td></tr>'}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    ${hasLines ? renderInvoiceFooter(inv) : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                listEl.innerHTML = html;
+
+                // For invoices without embedded lines, fetch details lazily when expanded
+                const cards = listEl.querySelectorAll('.invoice-card');
+                for (const card of cards) {
+                    const key = card.dataset.key;
+                    const body = card.querySelector('.invoice-body');
+                    if (body) {
+                        // Check if we already have items rendered
+                        const tbody = body.querySelector(`#items-body-${key || 'unknown'}`);
+                        if (tbody && tbody.innerHTML.includes('Loading items...')) {
+                            // Will fetch on first expand
+                            body._needsFetch = true;
+                            body._key = key;
+                        }
+                    }
+                }
+            }
+
+            // --------------------------------------------------------------
+            // 7. Render line items into table rows
+            // --------------------------------------------------------------
+            function renderLineItems(lines) {
+                if (!lines || lines.length === 0) {
+                    return '<tr><td colspan="6" class="no-items">No line items</td></tr>';
+                }
+
+                let rows = '';
+                let lineNum = 1;
+
+                for (const line of lines) {
+                    const desc = line.description || line.LineDescription || line.Description || line.itemDescription || '—';
+                    const qty = line.qty || line.Qty || line.quantity || line.Quantity || 1;
+                    const unitPrice = line.unitPrice || line.UnitPrice || line.SalesUnitPrice || line.price || line.Price || 0;
+                    const amount = line.amount || line.Amount || line.lineTotal || line.LineTotal || 0;
+                    const account = line.account || line.Account || line.accountName || '—';
+
+                    // Try to extract currency from any of these
+                    const currency = (line.currency || line.Currency ||
+                        (typeof unitPrice === 'object' && unitPrice.currency) ||
+                        (typeof amount === 'object' && amount.currency) || 'USD');
+
+                    const priceDisplay = typeof unitPrice === 'object' ?
+                        formatCurrency(unitPrice) :
+                        formatCurrency({ value: unitPrice, currency: currency });
+
+                    const amountDisplay = typeof amount === 'object' ?
+                        formatCurrency(amount) :
+                        formatCurrency({ value: amount, currency: currency });
+
+                    const qtyDisplay = typeof qty === 'number' ? qty.toFixed(2) : qty;
+
+                    rows += `
+                        <tr>
+                            <td style="text-align:center;color:#6b7a8f;font-weight:500;">${lineNum}</td>
+                            <td class="item-desc">${desc}</td>
+                            <td class="item-qty">${qtyDisplay}</td>
+                            <td class="item-price">${priceDisplay}</td>
+                            <td class="item-amount">${amountDisplay}</td>
+                            <td class="item-account" title="${account}">${account}</td>
+                        </tr>
+                    `;
+                    lineNum++;
+                }
+
+                return rows;
+            }
+
+            // --------------------------------------------------------------
+            // 8. Render invoice footer summary
+            // --------------------------------------------------------------
+            function renderInvoiceFooter(inv) {
+                const subtotal = inv.subtotal || inv.Subtotal || inv.subTotal || 0;
+                const tax = inv.tax || inv.Tax || inv.taxAmount || 0;
+                const discount = inv.discount || inv.Discount || 0;
+                const shipping = inv.shipping || inv.Shipping || inv.shippingCost || 0;
+                const total = inv.total || inv.Total || inv.amount || inv.Amount || inv.grandTotal || 0;
+                const currency = inv.currency || inv.Currency || 'USD';
+
+                const fmt = (val) => formatCurrency({ value: val, currency: currency });
+
+                // Only show footer if we have meaningful data beyond just total
+                const hasDetails = (subtotal !== 0 || tax !== 0 || discount !== 0 || shipping !== 0);
+
+                if (!hasDetails && total === 0) return '';
+
+                return `
+                    <div class="invoice-footer">
+                        ${subtotal !== 0 ? `<span><span class="footer-label">Subtotal</span> <span class="footer-value">${fmt(subtotal)}</span></span>` : ''}
+                        ${tax !== 0 ? `<span><span class="footer-label">Tax</span> <span class="footer-value">${fmt(tax)}</span></span>` : ''}
+                        ${discount !== 0 ? `<span><span class="footer-label">Discount</span> <span class="footer-value">${fmt(discount)}</span></span>` : ''}
+                        ${shipping !== 0 ? `<span><span class="footer-label">Shipping</span> <span class="footer-value">${fmt(shipping)}</span></span>` : ''}
+                        <span><span class="footer-label">Total</span> <span class="footer-value">${fmt(total)}</span></span>
+                    </div>
+                `;
+            }
+
+            // --------------------------------------------------------------
+            // 9. Toggle invoice body expansion with lazy loading
+            // --------------------------------------------------------------
+            window.toggleInvoice = function(headerEl) {
+                const card = headerEl.closest('.invoice-card');
+                if (!card) return;
+
+                const body = card.querySelector('.invoice-body');
+                const icon = headerEl.querySelector('.toggle-icon');
+                if (!body) return;
+
+                // Toggle class
+                const isOpen = body.classList.toggle('open');
+                if (icon) {
+                    icon.classList.toggle('open', isOpen);
+                }
+
+                // If opening and we need to fetch details
+                if (isOpen && body._needsFetch) {
+                    const key = body._key;
+                    if (key) {
+                        // Disable further fetch attempts
+                        body._needsFetch = false;
+
+                        // Fetch invoice details
+                        fetchInvoiceDetails(key).then(detailData => {
+                            if (detailData) {
+                                const tbody = body.querySelector(`#items-body-${key}`);
+                                if (tbody) {
+                                    // Extract lines from the detailed response
+                                    let lines = [];
+                                    if (detailData.Lines && Array.isArray(detailData.Lines)) {
+                                        lines = detailData.Lines;
+                                    } else if (detailData.lines && Array.isArray(detailData.lines)) {
+                                        lines = detailData.lines;
+                                    } else if (detailData.InvoiceLines && Array.isArray(detailData.InvoiceLines)) {
+                                        lines = detailData.InvoiceLines;
+                                    } else if (detailData.items && Array.isArray(detailData.items)) {
+                                        lines = detailData.items;
+                                    }
+
+                                    if (lines && lines.length > 0) {
+                                        tbody.innerHTML = renderLineItems(lines);
+
+                                        // Also update footer if we have it
+                                        const footerContainer = body.querySelector('.invoice-body-inner');
+                                        const existingFooter = footerContainer.querySelector('.invoice-footer');
+                                        const footerHtml = renderInvoiceFooter(detailData);
+                                        if (footerHtml) {
+                                            if (existingFooter) {
+                                                existingFooter.outerHTML = footerHtml;
+                                            } else {
+                                                // Insert after the table wrapper
+                                                const wrapper = footerContainer.querySelector('.table-wrapper');
+                                                if (wrapper) {
+                                                    wrapper.insertAdjacentHTML('afterend', footerHtml);
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        tbody.innerHTML = '<tr><td colspan="6" class="no-items">No line items found</td></tr>';
+                                    }
+                                }
+                            } else {
+                                // Failed to fetch
+                                const tbody = body.querySelector(`#items-body-${key}`);
+                                if (tbody) {
+                                    tbody.innerHTML = '<tr><td colspan="6" class="no-items">Could not load items</td></tr>';
+                                }
+                            }
+                        }).catch(err => {
+                            console.warn('Error loading invoice details:', err);
+                            const tbody = body.querySelector(`#items-body-${key}`);
+                            if (tbody) {
+                                tbody.innerHTML = '<tr><td colspan="6" class="no-items">Error loading items</td></tr>';
+                            }
+                        });
+                    }
+                }
+            };
+
+            // --------------------------------------------------------------
+            // 10. Handle parent postMessage for page context (optional)
+            // --------------------------------------------------------------
+            // In Manager.io extensions, the parent can send context via postMessage.
+            // This is useful for detecting which page the extension is on. [citation:5]
+            function requestPageContext() {
+                try {
+                    if (window.parent && window.parent.postMessage) {
+                        window.parent.postMessage({ type: 'page-request' }, '*');
+                    }
+                } catch (_) { /* ignore */ }
+            }
+
+            // Listen for page-response from parent
+            window.addEventListener('message', function(event) {
+                if (event.data && event.data.type === 'page-response') {
+                    console.log('Page context:', event.data.body);
+                    // Could use this to filter invoices by customer, etc.
+                }
+            });
+
+            // --------------------------------------------------------------
+            // 11. Initialize
+            // --------------------------------------------------------------
+            async function init() {
+                try {
+                    const invoices = await fetchSalesInvoices();
+                    renderInvoices(invoices);
+
+                    // Optionally request page context to know where we are
+                    requestPageContext();
+
+                } catch (err) {
+                    console.error('Failed to initialize invoice viewer:', err);
+                    const loadingEl = document.getElementById('loading');
+                    loadingEl.innerHTML = `
+                        <p style="color:#d32f2f;">⚠️ Could not load invoices</p>
+                        <p style="font-size:14px;color:#6b7a8f;margin-top:8px;">${err.message || 'Unknown error'}</p>
+                        <p style="font-size:13px;color:#8a9bb0;margin-top:12px;">
+                            Make sure you're running this extension inside Manager.io.
+                            <br>Extensions must be loaded via Settings → Extensions.
+                        </p>
+                    `;
+                }
+            }
+
+            // Run when DOM is ready
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+
+        })();
+    </script>
+
+</body>
+</html>
